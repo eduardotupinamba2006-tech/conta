@@ -102,7 +102,14 @@
       var erroDescricao = p.get('error_description');
 
       var ehCelular = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
-      var urlDoApp = 'appsuporte://' + (ROTAS_DO_APP[tipo] || 'confirmar') + '#' + fragmento;
+      // hasOwnProperty, não ROTAS_DO_APP[tipo] direto: `tipo` vem da URL, e uma busca crua
+      // encontraria membros herdados do protótipo ('constructor', '__proto__') em vez de cair no
+      // padrão. Nada explorável aqui — o resultado continua prefixado por appsuporte:// —, mas
+      // consultar um mapa com chave controlada de fora sem essa guarda é hábito ruim.
+      var rota = Object.prototype.hasOwnProperty.call(ROTAS_DO_APP, tipo)
+        ? ROTAS_DO_APP[tipo]
+        : 'confirmar';
+      var urlDoApp = 'appsuporte://' + rota + '#' + fragmento;
 
       // Tira os tokens da barra de endereço e do histórico assim que já foram lidos. Não é
       // proteção contra atacante nenhum -- é higiene: evita o token sobreviver num print, num
