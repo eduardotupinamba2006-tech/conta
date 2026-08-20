@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Suporte — sua conta</title>
+    <style>
+      :root {
+        --navy: #0A3254;
+        --blue: #14639B;
+        --blue-dark: #0F4E7A;
+        --bg: #EEF3F8;
+        --surface: #FFFFFF;
+        --text: #0A2A46;
+        --muted: #566B80;
+        --border: #D8E2EC;
+        --danger: #C62828;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+        display: flex;
+        justify-content: center;
+        padding: 24px 16px;
+      }
+      .card {
+        width: 100%;
+        max-width: 420px;
+        background: var(--surface);
+        border-radius: 14px;
+        overflow: hidden;
+      }
+      .hero { background: var(--navy); padding: 24px 28px; }
+      .hero p { margin: 0; color: #fff; font-size: 20px; font-weight: 700; }
+      .body { padding: 28px; }
+      h1 { margin: 0 0 12px; font-size: 22px; }
+      p.lead { margin: 0 0 20px; color: var(--muted); font-size: 15px; line-height: 22px; }
+      label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+      input[type="password"] {
+        width: 100%; padding: 13px 14px; font-size: 16px; color: var(--text);
+        border: 1px solid var(--border); border-radius: 10px; background: #fff;
+      }
+      input[type="password"]:focus { outline: none; border-color: var(--blue); }
+      .field { margin-bottom: 16px; }
+      .field .err { display: none; margin: 6px 0 0; font-size: 13px; color: var(--danger); }
+      .field.invalid input { border-color: var(--danger); }
+      .field.invalid .err { display: block; }
+      button {
+        width: 100%; padding: 14px; font-size: 16px; font-weight: 600; color: #fff;
+        background: var(--blue); border: 0; border-radius: 10px; cursor: pointer;
+      }
+      button:hover:not(:disabled) { background: var(--blue-dark); }
+      button:disabled { opacity: .6; cursor: default; }
+      .banner {
+        padding: 14px 16px; border-radius: 10px; font-size: 14px; line-height: 21px;
+        margin-bottom: 20px; background: var(--bg); color: var(--muted);
+      }
+      .banner.bad { background: #FBE9E9; color: var(--danger); }
+      .hidden { display: none; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="hero"><p>Suporte</p></div>
+      <div class="body">
+        <div id="conteudo">
+          <h1>Um instante…</h1>
+          <p class="lead">Preparando sua página.</p>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // Página-ponte dos deep links do app Suporte.
+      //
+      // O GoTrue valida o token do email e redireciona pra cá com os tokens NO FRAGMENTO
+      // (#access_token=...). O fragmento nunca é enviado ao servidor -- ele existe só neste
+      // navegador, o que é justamente por que o GoTrue o usa pra transportar credenciais.
+      //
+      // No celular, a página empurra pro app via appsuporte://. No computador, onde esse esquema
+      // não existe, ela resolve o fluxo aqui mesmo falando direto com a API do GoTrue.
+
+      var SUPABASE_URL = 'https://n8n-suporte-chat-bot-supabase.yhdlpr.easypanel.host';
+      var ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzg2MTE5NDI4LCJleHAiOjIxMDE0Nzk0Mjh9.BEva4ZXYZrTPXeVdADTAkLHmp2Eg2AOs3LRyFaPf8Kg';
+
+      // Cada tipo de email cai numa rota diferente do app. Os nomes têm que bater com os
+      // arquivos em src/app/(auth)/ -- grupos entre parênteses não entram na URL.
+      var ROTAS_DO_APP = { recovery: 'nova-senha', signup: 'confirmar' };
+
+      var fragmento = location.hash.slice(1);
+      var p = new URLSearchParams(fragmento);
+      var accessToken = p.get('access_token');
+      var refreshToken = p.get('refresh_token');
+      var tipo = p.get('type');
+      var erro = p.get('error') || p.get('error_code');
+      var erroDescricao = p.get('error_description');
+
+      var ehCelular = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
+      var urlDoApp = 'appsuporte://' + (ROTAS_DO_APP[tipo] || 'confirmar') + '#' + fragmento;
+
+      // Tira os tokens da barra de endereço e do histórico assim que já foram lidos. Não é
+      // proteção contra atacante nenhum -- é higiene: evita o token sobreviver num print, num
+      // "restaurar abas" ou num histórico compartilhado.
+      if (fragmento) {
+        try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+      }
+
+      var elConteudo = document.getElementById('conteudo');
+
+      function render(html) { elConteudo.innerHTML = html; }
+
+      function escapar(s) {
+        var d = document.createElement('div');
+        d.textContent = s;
+        return d.innerHTML;
+      }
+
+      function telaDeErro() {
+        render(
+          '<h1>Este link não vale mais</h1>' +
+          '<p class="lead">Links de email valem por tempo limitado e só podem ser usados uma vez. ' +
+          'Peça um novo pelo aplicativo, em “Esqueci minha senha”.</p>' +
+          (erroDescricao ? '<div class="banner">Detalhe técnico: ' + escapar(erroDescricao) + '</div>' : '')
+        );
+      }
+
+      function telaSemTokens() {
+        render(
+          '<h1>Abra pelo link do email</h1>' +
+          '<p class="lead">Esta página só funciona quando aberta pelo link que enviamos por email. ' +
+          'Se você chegou aqui de outro jeito, peça um link novo pelo aplicativo.</p>'
+        );
+      }
+
+      function telaConfirmado() {
+        render(
+          '<h1>Email confirmado</h1>' +
+          '<p class="lead">Sua conta está ativa. Abra o aplicativo no celular e entre com seu email e senha.</p>'
+        );
+      }
+
+      function telaSenhaNova(avisoCelular) {
+        render(
+          '<h1>Criar uma senha nova</h1>' +
+          '<p class="lead">Escolha a senha que você vai usar daqui pra frente.</p>' +
+          (avisoCelular
+            ? '<div class="banner">Se o aplicativo não abriu sozinho, você pode definir a senha aqui mesmo.</div>'
+            : '') +
+          '<form id="form" novalidate>' +
+          '  <div class="field" id="f1">' +
+          '    <label for="senha">Nova senha</label>' +
+          '    <input id="senha" type="password" autocomplete="new-password" />' +
+          '    <p class="err" id="e1"></p>' +
+          '  </div>' +
+          '  <div class="field" id="f2">' +
+          '    <label for="confirma">Confirmar nova senha</label>' +
+          '    <input id="confirma" type="password" autocomplete="new-password" />' +
+          '    <p class="err" id="e2"></p>' +
+          '  </div>' +
+          '  <div id="falha" class="banner bad hidden"></div>' +
+          '  <button type="submit" id="botao">Salvar senha</button>' +
+          '</form>'
+        );
+        document.getElementById('form').addEventListener('submit', salvarSenha);
+      }
+
+      function telaSucesso() {
+        render(
+          '<h1>Senha alterada</h1>' +
+          '<p class="lead">Pronto. Abra o aplicativo no celular e entre com sua nova senha.</p>'
+        );
+      }
+
+      function marcarCampo(idCampo, idErro, mensagem) {
+        document.getElementById(idCampo).classList.toggle('invalid', Boolean(mensagem));
+        document.getElementById(idErro).textContent = mensagem || '';
+      }
+
+      async function salvarSenha(ev) {
+        ev.preventDefault();
+        var senha = document.getElementById('senha').value;
+        var confirma = document.getElementById('confirma').value;
+
+        // Mesmas regras do app (src/lib/authErrors.ts) -- se mudarem lá, mudam aqui.
+        var e1 = !senha ? 'Informe sua senha.'
+               : senha.length < 6 ? 'A senha precisa ter pelo menos 6 caracteres.' : '';
+        var e2 = senha !== confirma ? 'As senhas não coincidem.' : '';
+        marcarCampo('f1', 'e1', e1);
+        marcarCampo('f2', 'e2', e2);
+        if (e1 || e2) return;
+
+        var botao = document.getElementById('botao');
+        var falha = document.getElementById('falha');
+        botao.disabled = true;
+        botao.textContent = 'Salvando…';
+        falha.classList.add('hidden');
+
+        try {
+          var res = await fetch(SUPABASE_URL + '/auth/v1/user', {
+            method: 'PUT',
+            headers: {
+              apikey: ANON_KEY,
+              Authorization: 'Bearer ' + accessToken,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ password: senha })
+          });
+
+          if (res.ok) { telaSucesso(); return; }
+
+          var corpo = {};
+          try { corpo = await res.json(); } catch (e) {}
+          // 401/403 aqui quase sempre é o token do link já gasto ou expirado.
+          falha.textContent = (res.status === 401 || res.status === 403)
+            ? 'Este link expirou. Peça um novo pelo aplicativo.'
+            : (corpo.msg || corpo.error_description || 'Não foi possível salvar a senha. Tente de novo.');
+          falha.classList.remove('hidden');
+        } catch (e) {
+          falha.textContent = 'Falha de conexão. Verifique sua internet e tente de novo.';
+          falha.classList.remove('hidden');
+        }
+
+        botao.disabled = false;
+        botao.textContent = 'Salvar senha';
+      }
+
+      // --- decisão de qual tela mostrar ---
+      if (erro) {
+        telaDeErro();
+      } else if (!accessToken || !refreshToken) {
+        telaSemTokens();
+      } else if (ehCelular) {
+        // Tenta abrir o app. Se ele estiver instalado, o navegador sai daqui e nada mais desta
+        // página importa. Se não estiver, a pessoa continua vendo a versão web -- por isso a
+        // tela é montada ANTES da tentativa, e não depois de um timeout.
+        if (tipo === 'recovery') { telaSenhaNova(true); } else { telaConfirmado(); }
+        location.href = urlDoApp;
+      } else if (tipo === 'recovery') {
+        telaSenhaNova(false);
+      } else {
+        telaConfirmado();
+      }
+    </script>
+  </body>
+</html>
