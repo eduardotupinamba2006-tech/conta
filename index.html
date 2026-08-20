@@ -47,6 +47,8 @@
       input[type="password"]:focus { outline: none; border-color: var(--blue); }
       .field { margin-bottom: 16px; }
       .field .err { display: none; margin: 6px 0 0; font-size: 13px; color: var(--danger); }
+      .field .hint { margin: 6px 0 0; font-size: 12px; line-height: 16px; color: var(--muted); }
+      .field.invalid .hint { display: none; }
       .field.invalid input { border-color: var(--danger); }
       .field.invalid .err { display: block; }
       button {
@@ -154,6 +156,7 @@
           '  <div class="field" id="f1">' +
           '    <label for="senha">Nova senha</label>' +
           '    <input id="senha" type="password" autocomplete="new-password" />' +
+          '    <p class="hint">Mínimo de 8 caracteres, com maiúscula, minúscula, número e símbolo.</p>' +
           '    <p class="err" id="e1"></p>' +
           '  </div>' +
           '  <div class="field" id="f2">' +
@@ -185,9 +188,26 @@
         var senha = document.getElementById('senha').value;
         var confirma = document.getElementById('confirma').value;
 
-        // Mesmas regras do app (src/lib/authErrors.ts) -- se mudarem lá, mudam aqui.
-        var e1 = !senha ? 'Informe sua senha.'
-               : senha.length < 6 ? 'A senha precisa ter pelo menos 6 caracteres.' : '';
+        // Mesmas regras de validateNewPassword em src/lib/authErrors.ts -- se mudarem lá,
+        // mudam aqui. Símbolo é definido por exclusão (nem letra ASCII nem dígito): lista
+        // fechada de símbolos sempre esquece algum, e rejeitar senha boa é pior.
+        var e1 = '';
+        if (!senha) {
+          e1 = 'Informe sua senha.';
+        } else {
+          var faltando = [];
+          if (senha.length < 8) faltando.push('pelo menos 8 caracteres');
+          if (!/[A-Z]/.test(senha)) faltando.push('uma letra maiúscula');
+          if (!/[a-z]/.test(senha)) faltando.push('uma letra minúscula');
+          if (!/[0-9]/.test(senha)) faltando.push('um número');
+          if (!/[^A-Za-z0-9]/.test(senha)) faltando.push('um símbolo (como !, @ ou #)');
+          if (faltando.length) {
+            var lista = faltando.length === 1
+              ? faltando[0]
+              : faltando.slice(0, -1).join(', ') + ' e ' + faltando[faltando.length - 1];
+            e1 = 'A senha precisa ter ' + lista + '.';
+          }
+        }
         var e2 = senha !== confirma ? 'As senhas não coincidem.' : '';
         marcarCampo('f1', 'e1', e1);
         marcarCampo('f2', 'e2', e2);
