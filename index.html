@@ -63,6 +63,9 @@
       }
       .banner.bad { background: #FBE9E9; color: var(--danger); }
       .hidden { display: none; }
+      button.secundario { background: transparent; color: var(--blue); border: 1px solid var(--border); }
+      button.secundario:hover:not(:disabled) { background: var(--bg); }
+      .ou { margin: 18px 0; text-align: center; font-size: 13px; color: var(--muted); }
     </style>
   </head>
   <body>
@@ -128,6 +131,21 @@
         return d.innerHTML;
       }
 
+      // O Chrome do Android BLOQUEIA navegação para esquema externo que não venha de um toque do
+      // usuário. Tentar `location.href = 'appsuporte://...'` no carregamento não só falha: ao
+      // recusar, o navegador descarta o documento e a pessoa fica com uma tela branca -- destruindo
+      // justamente o conteúdo de reserva que esta página existe para oferecer. Como a ativação
+      // sobrevive à cadeia de redirects de forma imprevisível, a falha é intermitente.
+      // Por isso o app é aberto por BOTÃO, nunca automaticamente.
+      function botaoApp(rotulo) {
+        return '<button type="button" id="abrirApp">' + rotulo + '</button>';
+      }
+
+      function ligarBotaoApp() {
+        var b = document.getElementById('abrirApp');
+        if (b) b.addEventListener('click', function () { location.href = urlDoApp; });
+      }
+
       function telaDeErro() {
         render(
           '<h1>Este link não vale mais</h1>' +
@@ -145,20 +163,22 @@
         );
       }
 
-      function telaConfirmado() {
+      function telaConfirmado(comBotao) {
         render(
           '<h1>Email confirmado</h1>' +
-          '<p class="lead">Sua conta está ativa. Abra o aplicativo no celular e entre com seu email e senha.</p>'
+          '<p class="lead">Sua conta está ativa.' +
+          (comBotao ? '' : ' Abra o aplicativo no celular e entre com seu email e senha.') +
+          '</p>' +
+          (comBotao ? botaoApp('Abrir o aplicativo') : '')
         );
+        if (comBotao) ligarBotaoApp();
       }
 
-      function telaSenhaNova(avisoCelular) {
+      function telaSenhaNova(comBotao) {
         render(
           '<h1>Criar uma senha nova</h1>' +
           '<p class="lead">Escolha a senha que você vai usar daqui pra frente.</p>' +
-          (avisoCelular
-            ? '<div class="banner">Se o aplicativo não abriu sozinho, você pode definir a senha aqui mesmo.</div>'
-            : '') +
+          (comBotao ? botaoApp('Abrir no aplicativo') + '<p class="ou">ou defina aqui mesmo</p>' : '') +
           '<form id="form" novalidate>' +
           '  <div class="field" id="f1">' +
           '    <label for="senha">Nova senha</label>' +
@@ -172,10 +192,11 @@
           '    <p class="err" id="e2"></p>' +
           '  </div>' +
           '  <div id="falha" class="banner bad hidden"></div>' +
-          '  <button type="submit" id="botao">Salvar senha</button>' +
+          '  <button type="submit" id="botao"' + (comBotao ? ' class="secundario"' : '') + '>Salvar senha</button>' +
           '</form>'
         );
         document.getElementById('form').addEventListener('submit', salvarSenha);
+        if (comBotao) ligarBotaoApp();
       }
 
       function telaSucesso() {
@@ -261,15 +282,13 @@
       } else if (!accessToken || !refreshToken) {
         telaSemTokens();
       } else if (ehCelular) {
-        // Tenta abrir o app. Se ele estiver instalado, o navegador sai daqui e nada mais desta
-        // página importa. Se não estiver, a pessoa continua vendo a versão web -- por isso a
-        // tela é montada ANTES da tentativa, e não depois de um timeout.
-        if (tipo === 'recovery') { telaSenhaNova(true); } else { telaConfirmado(); }
-        location.href = urlDoApp;
+        // Sem navegação automática -- ver o comentário em botaoApp(). A tela sempre aparece, e o
+        // app abre quando a pessoa toca. Um toque a mais, em troca de nunca ficar em branco.
+        if (tipo === 'recovery') { telaSenhaNova(true); } else { telaConfirmado(true); }
       } else if (tipo === 'recovery') {
         telaSenhaNova(false);
       } else {
-        telaConfirmado();
+        telaConfirmado(false);
       }
     </script>
   </body>
