@@ -105,6 +105,9 @@
       var erroDescricao = p.get('error_description');
 
       var ehCelular = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
+      var ehAndroid = /android/i.test(navigator.userAgent);
+      // A pessoa chegou aqui pelo fallback do intent:// -- ou seja, o Android não achou o app.
+      var semApp = /(^|[?&])semapp=1/.test(location.search);
       // hasOwnProperty, não ROTAS_DO_APP[tipo] direto: `tipo` vem da URL, e uma busca crua
       // encontraria membros herdados do protótipo ('constructor', '__proto__') em vez de cair no
       // padrão. Nada explorável aqui — o resultado continua prefixado por appsuporte:// —, mas
@@ -113,6 +116,29 @@
         ? ROTAS_DO_APP[tipo]
         : 'confirmar';
       var urlDoApp = 'appsuporte://' + rota + '#' + fragmento;
+
+      /**
+       * No Android, abrir `appsuporte://` direto NÃO funciona dentro do navegador embutido do
+       * Gmail: ele não é o Chrome completo e não repassa esquemas customizados ao sistema --
+       * responde ERR_UNKNOWN_URL_SCHEME, que aparece como tela branca.
+       *
+       * `intent://` resolve porque o próprio Android intercepta e resolve o destino, em vez de
+       * o navegador tentar. E traz `S.browser_fallback_url`: se o app não estiver instalado, em
+       * vez de erro a pessoa volta para esta página com ?semapp=1.
+       *
+       * Detalhe que faz funcionar: a sintaxe do Intent OCUPA o fragmento (`#Intent;...`), então
+       * os tokens têm que ir na QUERY. Isso é aceitável porque o parser do app
+       * (src/lib/authDeepLink.ts) lê as duas partes -- foi escrito assim de propósito.
+       */
+      function urlParaAbrirApp() {
+        if (!ehAndroid) return urlDoApp;
+        var fallback = encodeURIComponent(
+          location.origin + location.pathname + '?semapp=1#' + fragmento
+        );
+        return 'intent://' + rota + '?' + fragmento +
+          '#Intent;scheme=appsuporte;package=br.com.elainemagari.appsuporte' +
+          ';S.browser_fallback_url=' + fallback + ';end';
+      }
 
       // Tira os tokens da barra de endereço e do histórico assim que já foram lidos. Não é
       // proteção contra atacante nenhum -- é higiene: evita o token sobreviver num print, num
@@ -143,7 +169,7 @@
 
       function ligarBotaoApp() {
         var b = document.getElementById('abrirApp');
-        if (b) b.addEventListener('click', function () { location.href = urlDoApp; });
+        if (b) b.addEventListener('click', function () { location.href = urlParaAbrirApp(); });
       }
 
       function telaDeErro() {
@@ -284,7 +310,7 @@
       } else if (ehCelular) {
         // Sem navegação automática -- ver o comentário em botaoApp(). A tela sempre aparece, e o
         // app abre quando a pessoa toca. Um toque a mais, em troca de nunca ficar em branco.
-        if (tipo === 'recovery') { telaSenhaNova(true); } else { telaConfirmado(true); }
+        if (tipo === 'recovery') { telaSenhaNova(!semApp); } else { telaConfirmado(!semApp); }
       } else if (tipo === 'recovery') {
         telaSenhaNova(false);
       } else {
