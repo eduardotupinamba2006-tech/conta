@@ -94,7 +94,7 @@
 
       // Cada tipo de email cai numa rota diferente do app. Os nomes têm que bater com os
       // arquivos em src/app/(auth)/ -- grupos entre parênteses não entram na URL.
-      var ROTAS_DO_APP = { recovery: 'nova-senha', signup: 'confirmar' };
+      var ROTAS_DO_APP = { recovery: 'nova-senha', signup: 'confirmar', email_change: 'confirmar-email' };
 
       var fragmento = location.hash.slice(1);
       var p = new URLSearchParams(fragmento);
@@ -194,6 +194,17 @@
           '<h1>Email confirmado</h1>' +
           '<p class="lead">Sua conta está ativa.' +
           (comBotao ? '' : ' Abra o aplicativo no celular e entre com seu email e senha.') +
+          '</p>' +
+          (comBotao ? botaoApp('Abrir o aplicativo') : '')
+        );
+        if (comBotao) ligarBotaoApp();
+      }
+
+      function telaEmailAlterado(comBotao) {
+        render(
+          '<h1>Email alterado</h1>' +
+          '<p class="lead">Seu novo email foi confirmado.' +
+          (comBotao ? '' : ' Abra o aplicativo no celular e entre com seu email novo e sua senha.') +
           '</p>' +
           (comBotao ? botaoApp('Abrir o aplicativo') : '')
         );
@@ -310,9 +321,17 @@
       } else if (ehCelular) {
         // Sem navegação automática -- ver o comentário em botaoApp(). A tela sempre aparece, e o
         // app abre quando a pessoa toca. Um toque a mais, em troca de nunca ficar em branco.
-        if (tipo === 'recovery') { telaSenhaNova(!semApp); } else { telaConfirmado(!semApp); }
+        if (tipo === 'recovery') {
+          telaSenhaNova(!semApp);
+        } else if (tipo === 'email_change') {
+          telaEmailAlterado(!semApp);
+        } else {
+          telaConfirmado(!semApp);
+        }
       } else if (tipo === 'recovery') {
         telaSenhaNova(false);
+      } else if (tipo === 'email_change') {
+        telaEmailAlterado(false);
       } else {
         telaConfirmado(false);
       }
